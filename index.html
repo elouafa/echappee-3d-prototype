@@ -252,7 +252,7 @@
       barrier.position.set(0, -0.08, 0);
       group.add(barrier);
       obstacleAt(group, t);
-      stuntObstacles.push({ type, angle: t, position: trackPoint(t), triggerRadius: type === "boost" ? 4 : 4.2, triggered: false });
+      stuntObstacles.push({ type, angle: t, position: trackPoint(t), triggerRadius: type === "boost" ? 5.5 : 5.5, triggered: false });
     };
     const makeLoop = t => {
       const group = new THREE.Group();
@@ -272,7 +272,7 @@
         group.add(support);
       }
       obstacleAt(group, t);
-      stuntObstacles.push({ type: "loop", angle: t, position: trackPoint(t), triggerRadius: 2.5, triggered: false, radius });
+      stuntObstacles.push({ type: "loop", angle: t, position: trackPoint(t), triggerRadius: 4.2, triggered: false, radius });
     };
     const makeBumps = t => {
       const group = new THREE.Group();
@@ -283,7 +283,7 @@
         group.add(bump);
       }
       obstacleAt(group, t);
-      stuntObstacles.push({ type: "bump", angle: t, position: trackPoint(t), triggerRadius: 1.8, triggered: false });
+      stuntObstacles.push({ type: "bump", angle: t, position: trackPoint(t), triggerRadius: 4.5, triggered: false });
     };
     makeRamp(0.72);
     makeRamp(1.75, "boost");
@@ -498,13 +498,8 @@
         if (obstacle) {
           obstacle.triggered = true;
           if (obstacle.type === "jump") {
-            if (Math.abs(speed) > 9) {
-              verticalSpeed = 10.5;
-              showStuntMessage("SAUT !");
-            } else {
-              speed *= 0.82;
-              showStuntMessage("RAMPE · ACCÉLÈRE !");
-            }
+            verticalSpeed = 10 + Math.min(Math.abs(speed) * 0.1, 3);
+            showStuntMessage("SAUT !");
           } else if (obstacle.type === "boost") {
             speed = Math.max(speed, 25);
             showStuntMessage("RAMPE D'ACCÉLÉRATION !");
@@ -512,20 +507,18 @@
             speed *= 0.84;
             if (airHeight < 0.1) verticalSpeed = 3.8;
             showStuntMessage("BOSSES !");
-          } else if (Math.abs(speed) > 14) {
+          } else {
+            speed = Math.max(speed, 14);
             activeLoop = obstacle;
             loopProgress = 0;
-            loopDuration = Math.PI * 2 * obstacle.radius / Math.max(12, Math.abs(actualSpeed));
+            loopDuration = Math.PI * 2 * obstacle.radius / Math.max(14, Math.abs(actualSpeed));
             airHeight = 0;
             verticalSpeed = 0;
             showStuntMessage("VRILLE !");
-          } else {
-            speed *= 0.78;
-            showStuntMessage("VRILLE · ACCÉLÈRE !");
           }
         }
       }
-      if (loopProgress === null && airHeight > 0) {
+      if (loopProgress === null && (airHeight > 0 || verticalSpeed > 0)) {
         verticalSpeed -= 20 * dt;
         airHeight = Math.max(0, airHeight + verticalSpeed * dt);
         if (airHeight === 0) verticalSpeed = 0;
