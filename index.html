@@ -172,7 +172,7 @@
     const rx = 45, rz = 32, roadWidth = 9, trackPower = 0.66;
     const trackPoint = (t, offset = 0) => {
       const cos = Math.cos(t), sin = Math.sin(t);
-      const bends = 1 + 0.12 * Math.cos(4 * t);
+      const bends = 1 + 0.15 * Math.cos(8 * t);
       return new THREE.Vector3(
         (rx + offset) * bends * Math.sign(cos) * Math.pow(Math.abs(cos), trackPower),
         0,
@@ -301,7 +301,9 @@
       const a = rand() * Math.PI * 2;
       const radius = 43 + rand() * 37;
       const x = Math.cos(a) * radius, z = Math.sin(a) * radius * 0.72;
-      if (Math.abs(x / (rx + roadWidth + 2)) ** (2 / trackPower) + Math.abs(z / (rz + roadWidth + 2)) ** (2 / trackPower) < 1.12) continue;
+      const treeAngle = Math.atan2(z / rz, x / rx);
+      const treeBendScale = 1 + 0.15 * Math.cos(8 * treeAngle);
+      if (Math.abs(x / ((rx + roadWidth + 5) * treeBendScale)) ** (2 / trackPower) + Math.abs(z / ((rz + roadWidth + 5) * treeBendScale)) ** (2 / trackPower) < 1.12) continue;
       const h = 2.5 + rand() * 4.5;
       const tree = new THREE.Mesh(new THREE.ConeGeometry(1.15 + rand(), h, 7), treeMats[Math.floor(rand() * treeMats.length)]);
       tree.position.set(x, h / 2 - 0.1, z);
@@ -495,7 +497,7 @@
       heading -= steer * dt * (0.75 + Math.min(Math.abs(speed) / 17, 1.4)) * (speed < 0 ? -1 : 1);
       const actualSpeed = speed * (boost ? 1.46 : 1);
       const trackAngle = Math.atan2(pos.z / rz, pos.x / rx);
-      const bendScale = 1 + 0.12 * Math.cos(4 * trackAngle);
+      const bendScale = 1 + 0.15 * Math.cos(8 * trackAngle);
       const trackRadius = (Math.abs(pos.x / (rx * bendScale)) ** (2 / trackPower) + Math.abs(pos.z / (rz * bendScale)) ** (2 / trackPower)) ** (trackPower / 2);
       const previousPos = pos.clone();
       pos.x -= Math.sin(heading) * actualSpeed * dt;
