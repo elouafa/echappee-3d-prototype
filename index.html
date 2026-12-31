@@ -217,9 +217,66 @@
       dash.receiveShadow = true;
       scene.add(dash);
     }
-    const startLine = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, roadWidth), mat(0xe6e5d7));
-    startLine.position.set(rx, 0.06, 0);
+    const startPoint = trackPoint(0);
+    const startLine = new THREE.Group();
+    startLine.position.set(startPoint.x, 0, startPoint.z);
+    startLine.rotation.y = trackHeading(0);
+    const checkerMaterials = [mat(0xe8f2ec, 0.75), mat(0x172125, 0.75)];
+    for (let column = 0; column < 16; column++) {
+      for (let row = 0; row < 2; row++) {
+        const tile = new THREE.Mesh(new THREE.BoxGeometry(roadWidth / 16, 0.055, 0.43), checkerMaterials[(column + row) % 2]);
+        tile.position.set(-roadWidth / 2 + roadWidth / 32 + column * roadWidth / 16, 0.065, (row - 0.5) * 0.43);
+        tile.castShadow = true;
+        tile.receiveShadow = true;
+        startLine.add(tile);
+      }
+    }
     scene.add(startLine);
+
+    const gate = new THREE.Group();
+    const gateAngle = 0.13;
+    const gatePoint = trackPoint(gateAngle);
+    gate.position.set(gatePoint.x, 0, gatePoint.z);
+    gate.rotation.y = trackHeading(gateAngle);
+    const gateMetal = mat(0x24383d, 0.42, 0.58);
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.36, 5, 0.36), gateMetal);
+      post.position.set(side * (roadWidth / 2 + 1), 2.5, 0);
+      post.castShadow = true;
+      gate.add(post);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(roadWidth + 1.8, 0.42, 0.48), gateMetal);
+    beam.position.set(0, 4.9, 0);
+    beam.castShadow = true;
+    gate.add(beam);
+
+    const makeGateSign = (label, color, x) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 160;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#101b20";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.strokeStyle = color;
+      context.lineWidth = 8;
+      context.strokeRect(5, 5, canvas.width - 10, canvas.height - 10);
+      context.fillStyle = color;
+      context.font = "900 66px system-ui, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(label, canvas.width / 2, canvas.height / 2 + 3);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.3, 1.12),
+        new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
+      );
+      sign.position.set(x, 4.12, 0.255);
+      gate.add(sign);
+    };
+    makeGateSign("DÉPART", "#51e4ff", -1.75);
+    makeGateSign("ARRIVÉE", "#ffbd62", 1.75);
+    scene.add(gate);
 
     const stuntObstacles = [];
     const stuntRampMat = new THREE.MeshStandardMaterial({ color: 0x16b8c5, roughness: 0.48, metalness: 0.2, side: THREE.DoubleSide });
