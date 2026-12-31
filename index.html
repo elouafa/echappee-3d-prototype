@@ -44,6 +44,9 @@
     .bar { height: 7px; overflow: hidden; background: #d7f8ff20; border: 1px solid #d7f8ff14; }
     .bar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #39d6ff, #d7fbff); box-shadow: 0 0 14px #51e4ff; transition: width .12s linear; }
     .bar-fill.alert { background: linear-gradient(90deg, #ff477e, #ffb0ca); box-shadow: 0 0 14px #ff477e; }
+    .nitro.boosting .bar { border-color: #ff9a4caa; box-shadow: 0 0 17px #ff751e88; }
+    .nitro.boosting .bar-fill { background: linear-gradient(90deg, #ff4b18, #ffb52e, #f8ffff); box-shadow: 0 0 18px #ff7b26; }
+    .nitro.boosting .nitro-value { color: #ffbd62; text-shadow: 0 0 10px #ff6b20; }
     .nitro-hint { margin-top: 7px; color: #90a7b0; font-size: 9px; letter-spacing: .1em; }
     .heat { text-align: right; }
     .heat-readout { margin-bottom: 8px; color: #ff98b4; font-size: 11px; font-weight: 800; letter-spacing: .15em; }
@@ -112,7 +115,7 @@
     <section class="card">
       <div class="eyebrow">Prototype de conduite · 3D</div>
       <h1 id="cardTitle">PRENDS<br>LA FUITE.</h1>
-      <p id="cardText">Choisis ta difficulté, puis sème la patrouille pour gravir les 12 niveaux. Le circuit cache des bosses, des sauts et des boucles à vrille; les rampes lumineuses accélèrent avant les boucles.</p>
+      <p id="cardText">Choisis ta difficulté, puis sème la patrouille pour gravir les 12 niveaux. Le circuit cache des bosses, des sauts et des rampes inclinées pour les vrilles; les rampes lumineuses accélèrent avant les stunts.</p>
       <div class="difficulty-picker">
         <div class="eyebrow">Choisir la difficulté</div>
         <div class="difficulty-options" role="group" aria-label="Difficulté de la poursuite">
@@ -220,8 +223,8 @@
     const stuntObstacles = [];
     const stuntRampMat = new THREE.MeshStandardMaterial({ color: 0x16b8c5, roughness: 0.48, metalness: 0.2, side: THREE.DoubleSide });
     const stuntStripeMat = mat(0xe9f9e9, 0.5, 0.08);
-    const loopMat = new THREE.MeshStandardMaterial({ color: 0xffae4a, roughness: 0.34, metalness: 0.35, emissive: 0x682600 });
-    const loopAccentMat = new THREE.MeshStandardMaterial({ color: 0x47eaff, roughness: 0.32, metalness: 0.28, emissive: 0x064558 });
+    const boostAccentMat = new THREE.MeshStandardMaterial({ color: 0x47eaff, roughness: 0.32, metalness: 0.28, emissive: 0x064558 });
+    const spinRampMat = new THREE.MeshStandardMaterial({ color: 0xb94cff, roughness: 0.4, metalness: 0.2, emissive: 0x39105a, side: THREE.DoubleSide });
     const bumpMat = mat(0xf0b64a, 0.62, 0.12);
     const obstacleAt = (group, t) => {
       const p = trackPoint(t);
@@ -230,9 +233,10 @@
       scene.add(group);
       return group;
     };
-    const makeRamp = (t, type = "jump") => {
+    const makeRamp = (t, type = "jump", angleOffset = 0) => {
       const group = new THREE.Group();
-      const width = roadWidth - 1.3, length = type === "boost" ? 6 : 8, height = type === "boost" ? 0.55 : 1.5;
+      const width = roadWidth - (type === "spin" ? 2.4 : 1.3);
+      const length = type === "boost" ? 6 : 8, height = type === "boost" ? 0.55 : 1.5;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.Float32BufferAttribute([
         -width / 2, 0.04, length / 2, width / 2, 0.04, length / 2,
@@ -240,11 +244,12 @@
       ], 3));
       geometry.setIndex([0, 2, 1, 1, 2, 3]);
       geometry.computeVertexNormals();
-      const surface = new THREE.Mesh(geometry, stuntRampMat);
+      const surface = new THREE.Mesh(geometry, type === "spin" ? spinRampMat : stuntRampMat);
       surface.castShadow = true; surface.receiveShadow = true;
       group.add(surface);
       for (const z of type === "boost" ? [1.5, 0, -1.5] : [1.4, -0.15, -1.7]) {
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(width, 0.07, 0.2), type === "boost" ? loopAccentMat : stuntStripeMat);
+        const stripeMaterial = type === "boost" ? boostAccentMat : type === "spin" ? boostAccentMat : stuntStripeMat;
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(width, 0.07, 0.2), stripeMaterial);
         stripe.position.set(0, 0.04 + (length / 2 - z) / length * height + 0.045, z);
         group.add(stripe);
       }
@@ -252,27 +257,8 @@
       barrier.position.set(0, -0.08, 0);
       group.add(barrier);
       obstacleAt(group, t);
-      stuntObstacles.push({ type, angle: t, position: trackPoint(t), triggerRadius: type === "boost" ? 5.5 : 5.5, triggered: false });
-    };
-    const makeLoop = t => {
-      const group = new THREE.Group();
-      const radius = 4.2;
-      for (const [material, offset] of [[loopMat, 0], [loopAccentMat, Math.PI]]) {
-        const hoop = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.3, 12, 88), material);
-        hoop.rotation.y = Math.PI / 2;
-        hoop.rotation.z = offset;
-        hoop.position.y = radius;
-        hoop.castShadow = true;
-        group.add(hoop);
-      }
-      for (const side of [-1, 1]) {
-        const support = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.35, 0.34), mat(0x9ea9a6, 0.5, 0.2));
-        support.position.set(side * (roadWidth / 2 - 0.45), 0.67, 0);
-        support.castShadow = true;
-        group.add(support);
-      }
-      obstacleAt(group, t);
-      stuntObstacles.push({ type: "loop", angle: t, position: trackPoint(t), triggerRadius: 4.2, triggered: false, radius });
+      group.rotation.y += angleOffset;
+      stuntObstacles.push({ type, angle: t, position: trackPoint(t), triggerRadius: 5.5, triggered: false });
     };
     const makeBumps = t => {
       const group = new THREE.Group();
@@ -287,11 +273,11 @@
     };
     makeRamp(0.72);
     makeRamp(1.75, "boost");
-    makeLoop(1.95);
+    makeRamp(1.95, "spin", 0.28);
     makeBumps(3.12);
     makeRamp(4.22);
     makeRamp(5.15, "boost");
-    makeLoop(5.35);
+    makeRamp(5.35, "spin", -0.28);
 
     const barrierMat = mat(0xb9c2bd, 0.56, 0.12);
     for (const offset of [-roadWidth / 2 - 1.3, roadWidth / 2 + 1.3]) {
@@ -369,14 +355,37 @@
     }
 
     const player = makeCar(0x1dc9dd);
+    const playerBody = new THREE.Group();
+    for (const child of [...player.children]) playerBody.add(child);
+    player.add(playerBody);
     const police = makeCar(0xe9ece8, true);
     const exhaust = new THREE.PointLight(0x32dfff, 0, 5);
     exhaust.position.set(0, 0.6, 2.1);
     player.add(exhaust);
+    const flameMaterials = [
+      new THREE.MeshBasicMaterial({ color: 0xff3b14, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: 0xffb52f, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: 0xe9ffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    ];
+    const nitroFlames = [];
+    for (const x of [-0.52, 0.52]) {
+      const plume = new THREE.Group();
+      const layers = flameMaterials.map((material, index) => {
+        const flame = new THREE.Mesh(new THREE.ConeGeometry([0.3, 0.21, 0.115][index], [1.55, 1.2, 0.82][index], 12), material);
+        flame.rotation.x = Math.PI / 2;
+        flame.position.set(0, 0, 2.55 - index * 0.09);
+        flame.visible = false;
+        plume.add(flame);
+        return flame;
+      });
+      plume.position.set(x, 0.52, 0);
+      playerBody.add(plume);
+      nitroFlames.push({ plume, layers });
+    }
     let pos = new THREE.Vector3(rx, 0, 0);
     let heading = Math.PI;
     let speed = 0, nitro = 100, chaseDistance = 11;
-    let airHeight = 0, verticalSpeed = 0, loopProgress = null, loopDuration = 0, activeLoop = null;
+    let airHeight = 0, verticalSpeed = 0, spinProgress = null, spinDuration = 0;
     let running = false, ended = false, escaped = 0, level = 1, difficulty = "normal";
     const difficultySettings = {
       easy: { policeSpeed: 0.78, startAngle: -1.4, escapeSeconds: 8, label: "FACILE" },
@@ -390,6 +399,7 @@
     const cardText = document.getElementById("cardText");
     const toast = document.getElementById("toast");
     const nitroFill = document.getElementById("nitroFill");
+    const nitroDisplay = document.querySelector(".nitro");
     const heatBars = [...document.querySelectorAll("#heatBars i")];
     const difficultyButtons = [...document.querySelectorAll(".difficulty-option")];
     const clock = new THREE.Clock();
@@ -408,7 +418,10 @@
       pos.set(rx, 0, 0); heading = Math.PI; speed = 0; nitro = 100; chaseDistance = 11; escaped = 0; ended = false;
       level = 1;
       document.getElementById("levelValue").textContent = "01";
-      airHeight = 0; verticalSpeed = 0; loopProgress = null; loopDuration = 0; activeLoop = null;
+      airHeight = 0; verticalSpeed = 0; spinProgress = null; spinDuration = 0; playerBody.rotation.z = 0;
+      nitroFlames.forEach(({ plume }) => { plume.visible = false; });
+      nitroDisplay.classList.remove("boosting");
+      exhaust.intensity = 0;
       stuntObstacles.forEach(obstacle => { obstacle.triggered = false; });
       police.position.copy(trackPoint(difficultySettings[difficulty].startAngle));
       police.rotation.y = heading + 0.35;
@@ -417,7 +430,7 @@
       camera.lookAt(pos.x - Math.sin(heading) * 8, 0.5, pos.z - Math.cos(heading) * 8);
       document.getElementById("statusText").textContent = "UNITÉ EN APPROCHE";
       cardTitle.innerHTML = "PRENDS<br>LA FUITE.";
-      cardText.textContent = "Choisis ta difficulté, puis sème la patrouille pour gravir les 12 niveaux. Le circuit cache des bosses, des sauts et des boucles à vrille; les rampes lumineuses accélèrent avant les boucles.";
+      cardText.textContent = "Choisis ta difficulté, puis sème la patrouille pour gravir les 12 niveaux. Le circuit cache des bosses, des sauts et des rampes inclinées pour les vrilles; les rampes lumineuses accélèrent avant les stunts.";
       startButton.textContent = "DÉMARRER LA POURSUITE";
       overlay.classList.remove("hidden");
       running = false;
@@ -482,58 +495,58 @@
       const actualSpeed = speed * (boost ? 1.46 : 1);
       const trackRadius = (Math.abs(pos.x / rx) ** (2 / trackPower) + Math.abs(pos.z / rz) ** (2 / trackPower)) ** (trackPower / 2);
       const previousPos = pos.clone();
-      if (loopProgress === null) {
-        pos.x -= Math.sin(heading) * actualSpeed * dt;
-        pos.z -= Math.cos(heading) * actualSpeed * dt;
-      } else {
-        loopProgress = Math.min(1, loopProgress + dt / loopDuration);
-        if (loopProgress >= 1) {
-          loopProgress = null;
-          activeLoop = null;
-          airHeight = 0;
+      pos.x -= Math.sin(heading) * actualSpeed * dt;
+      pos.z -= Math.cos(heading) * actualSpeed * dt;
+      for (const item of stuntObstacles) {
+        if (item.triggered && distanceToSegment(item.position, previousPos, pos) > item.triggerRadius + 8) item.triggered = false;
+      }
+      const obstacle = stuntObstacles.find(item => !item.triggered && distanceToSegment(item.position, previousPos, pos) <= item.triggerRadius);
+      if (obstacle) {
+        obstacle.triggered = true;
+        if (obstacle.type === "jump") {
+          verticalSpeed = 10 + Math.min(Math.abs(speed) * 0.1, 3);
+          showStuntMessage("SAUT !");
+        } else if (obstacle.type === "boost") {
+          speed = Math.max(speed, 25);
+          showStuntMessage("RAMPE D'ACCÉLÉRATION !");
+        } else if (obstacle.type === "bump") {
+          speed *= 0.84;
+          if (airHeight < 0.1) verticalSpeed = 3.8;
+          showStuntMessage("BOSSES !");
+        } else {
+          verticalSpeed = 12 + Math.min(Math.abs(speed) * 0.08, 3);
+          spinProgress = 0;
+          spinDuration = 0.9;
+          showStuntMessage("VRILLE !");
         }
       }
-      if (loopProgress === null) {
-        const obstacle = stuntObstacles.find(item => !item.triggered && distanceToSegment(item.position, previousPos, pos) <= item.triggerRadius);
-        if (obstacle) {
-          obstacle.triggered = true;
-          if (obstacle.type === "jump") {
-            verticalSpeed = 10 + Math.min(Math.abs(speed) * 0.1, 3);
-            showStuntMessage("SAUT !");
-          } else if (obstacle.type === "boost") {
-            speed = Math.max(speed, 25);
-            showStuntMessage("RAMPE D'ACCÉLÉRATION !");
-          } else if (obstacle.type === "bump") {
-            speed *= 0.84;
-            if (airHeight < 0.1) verticalSpeed = 3.8;
-            showStuntMessage("BOSSES !");
-          } else {
-            speed = Math.max(speed, 14);
-            activeLoop = obstacle;
-            loopProgress = 0;
-            loopDuration = Math.PI * 2 * obstacle.radius / Math.max(14, Math.abs(actualSpeed));
-            airHeight = 0;
-            verticalSpeed = 0;
-            showStuntMessage("VRILLE !");
-          }
+      if (spinProgress !== null) {
+        spinProgress = Math.min(1, spinProgress + dt / spinDuration);
+        if (spinProgress >= 1) {
+          spinProgress = null;
+          spinDuration = 0;
         }
       }
-      if (loopProgress === null && (airHeight > 0 || verticalSpeed > 0)) {
+      if (airHeight > 0 || verticalSpeed > 0) {
         verticalSpeed -= 20 * dt;
         airHeight = Math.max(0, airHeight + verticalSpeed * dt);
         if (airHeight === 0) verticalSpeed = 0;
       }
       if (boost) nitro = Math.max(0, nitro - 31 * dt);
       else nitro = Math.min(100, nitro + 8.5 * dt);
-      exhaust.intensity = boost ? 2.8 : 0;
+      exhaust.intensity = boost ? 4.2 : 0;
       exhaust.color.set(boost ? 0x38ddff : 0x2084aa);
+      nitroDisplay.classList.toggle("boosting", boost);
+      const flamePulse = 0.82 + Math.random() * 0.34;
+      nitroFlames.forEach(({ plume, layers }) => {
+        plume.visible = boost;
+        layers.forEach((flame, index) => {
+          flame.visible = boost;
+          flame.scale.set(1, flamePulse * (index === 0 ? 1 : 0.86), 1);
+        });
+      });
 
-      const loopAngle = loopProgress === null ? 0 : loopProgress * Math.PI * 2;
-      const loopOffset = activeLoop ? -activeLoop.radius * Math.sin(loopAngle) : 0;
-      const stuntHeight = activeLoop ? activeLoop.radius * (1 - Math.cos(loopAngle)) : airHeight;
-      const stuntX = pos.x + Math.sin(heading) * loopOffset;
-      const stuntZ = pos.z + Math.cos(heading) * loopOffset;
-      const dx = stuntX - police.position.x, dz = stuntZ - police.position.z;
+      const dx = pos.x - police.position.x, dz = pos.z - police.position.z;
       const distance = Math.hypot(dx, dz);
       const desiredHeading = Math.atan2(-dx, -dz);
       let angleDelta = (desiredHeading - police.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI;
@@ -560,12 +573,12 @@
         }
       }
 
-      player.position.set(stuntX, stuntHeight, stuntZ);
+      player.position.set(pos.x, airHeight, pos.z);
       player.rotation.y = heading;
-      player.rotation.x = loopAngle;
-      const target = new THREE.Vector3(player.position.x + Math.sin(heading) * 11, 7.5 + stuntHeight, player.position.z + Math.cos(heading) * 11);
+      playerBody.rotation.z = spinProgress === null ? 0 : spinProgress * Math.PI * 2;
+      const target = new THREE.Vector3(player.position.x + Math.sin(heading) * 11, 7.5 + airHeight, player.position.z + Math.cos(heading) * 11);
       camera.position.lerp(target, 1 - Math.pow(0.001, dt));
-      const look = new THREE.Vector3(player.position.x - Math.sin(heading) * 8, 0.5 + stuntHeight, player.position.z - Math.cos(heading) * 8);
+      const look = new THREE.Vector3(player.position.x - Math.sin(heading) * 8, 0.5 + airHeight, player.position.z - Math.cos(heading) * 8);
       camera.lookAt(look);
 
       const kmh = Math.round(Math.abs(speed) * 8);
