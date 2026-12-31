@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Échappée — prototype 3D</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --ice: #d7f8ff;
+      --muted: #91a9b5;
+      --cyan: #51e4ff;
+      --pink: #ff477e;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #10191c; }
+    body { color: var(--ice); }
+    canvas { display: block; }
+    .hud { position: fixed; inset: 0; pointer-events: none; }
+    .topbar { position: absolute; top: 26px; left: 30px; right: 30px; display: flex; justify-content: space-between; align-items: flex-start; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid #6beaff88; color: var(--cyan); transform: rotate(45deg); font-size: 15px; }
+    .brand-mark span { transform: rotate(-45deg); }
+    .brand-name { font-size: 13px; font-weight: 800; letter-spacing: .22em; }
+    .brand-sub { margin-top: 4px; color: var(--muted); font-size: 9px; letter-spacing: .2em; }
+    .objective { text-align: right; }
+    .objective-label, .eyebrow { color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+    .objective-value { margin-top: 6px; font-size: 14px; font-weight: 750; letter-spacing: .04em; }
+    .objective-value span { color: var(--pink); }
+    .status { position: absolute; top: 94px; left: 30px; display: flex; align-items: center; gap: 9px; color: #ffc0d0; font-size: 9px; font-weight: 800; letter-spacing: .2em; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 13px var(--pink); animation: blink 1.1s infinite; }
+    @keyframes blink { 50% { opacity: .35; } }
+    .bottom { position: absolute; left: 30px; right: 30px; bottom: 24px; display: grid; grid-template-columns: minmax(210px, 1fr) minmax(230px, 1.15fr) minmax(210px, 1fr); align-items: end; gap: 30px; }
+    .speed { display: flex; align-items: baseline; gap: 9px; }
+    .speed-number { font-size: clamp(42px, 6vw, 68px); font-weight: 800; line-height: .9; letter-spacing: -.08em; font-variant-numeric: tabular-nums; }
+    .speed-unit { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .15em; }
+    .gear { margin-left: 12px; color: var(--cyan); font-size: 14px; font-weight: 800; }
+    .metric-label { margin-bottom: 9px; color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: .18em; }
+    .nitro-head { display: flex; justify-content: space-between; align-items: center; }
+    .nitro-value { color: var(--cyan); font-size: 10px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .bar { height: 7px; overflow: hidden; background: #d7f8ff20; border: 1px solid #d7f8ff14; }
+    .bar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #39d6ff, #d7fbff); box-shadow: 0 0 14px #51e4ff; transition: width .12s linear; }
+    .bar-fill.alert { background: linear-gradient(90deg, #ff477e, #ffb0ca); box-shadow: 0 0 14px #ff477e; }
+    .nitro-hint { margin-top: 7px; color: #90a7b0; font-size: 9px; letter-spacing: .1em; }
+    .heat { text-align: right; }
+    .heat-readout { margin-bottom: 8px; color: #ff98b4; font-size: 11px; font-weight: 800; letter-spacing: .15em; }
+    .heat-track { display: flex; justify-content: flex-end; gap: 4px; }
+    .heat-track i { width: 16px; height: 5px; background: #ff477e33; }
+    .heat-track i.on { background: #ff477e; box-shadow: 0 0 8px #ff477eaa; }
+    .controls { position: absolute; left: 50%; bottom: 116px; transform: translateX(-50%); color: #d5e7eb8c; font-size: 9px; letter-spacing: .11em; white-space: nowrap; }
+    .key { padding: 4px 7px; margin: 0 3px; border: 1px solid #d8f6ff38; color: #e8fbff; font-weight: 700; }
+    .overlay { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; background: linear-gradient(90deg, #081114bf, #08111445 75%), linear-gradient(0deg, #071014bd, transparent 70%); transition: opacity .35s, visibility .35s; }
+    .overlay.hidden { opacity: 0; visibility: hidden; }
+    .card { width: min(440px, calc(100vw - 40px)); padding: 34px 36px 30px; border: 1px solid #d4f5ff2c; background: #101b20d9; box-shadow: 0 24px 90px #0008; backdrop-filter: blur(14px); }
+    .card .eyebrow { color: var(--cyan); }
+    h1 { margin: 15px 0 10px; font-size: clamp(34px, 8vw, 54px); line-height: .94; letter-spacing: -.06em; }
+    .card p { max-width: 340px; margin: 14px 0 24px; color: #a4bbc2; font-size: 13px; line-height: 1.65; }
+    button { width: 100%; padding: 14px 18px; border: 0; background: var(--cyan); color: #071317; font: inherit; font-size: 10px; font-weight: 900; letter-spacing: .2em; cursor: pointer; transition: filter .2s, transform .2s; }
+    button:hover { filter: brightness(1.12); transform: translateY(-2px); }
+    .difficulty-picker { margin: 0 0 18px; }
+    .difficulty-options { display: flex; gap: 7px; margin-top: 8px; }
+    .difficulty-option { flex: 1; width: auto; padding: 11px 8px; border: 1px solid #d4f5ff35; background: #d4f5ff0b; color: #a4bbc2; letter-spacing: .12em; }
+    .difficulty-option.active { border-color: var(--cyan); background: #51e4ff; color: #071317; }
+    .card-note { margin-top: 13px; color: #789099; font-size: 9px; letter-spacing: .12em; text-align: center; }
+    .toast { position: absolute; top: 48%; left: 50%; transform: translate(-50%, -50%); color: #effcff; font-size: clamp(26px, 5vw, 48px); font-weight: 900; letter-spacing: .14em; text-shadow: 0 0 26px #51e4ff88; opacity: 0; transition: opacity .25s; }
+    .toast.show { opacity: 1; }
+    @media (max-width: 650px) {
+      .topbar { top: 18px; left: 18px; right: 18px; }
+      .status { top: 80px; left: 18px; }
+      .bottom { left: 18px; right: 18px; bottom: 18px; grid-template-columns: 1fr 1fr; gap: 19px 14px; }
+      .nitro { grid-column: 1 / -1; grid-row: 2; }
+      .heat { grid-column: 2; grid-row: 1; }
+      .controls { bottom: 91px; }
+      .objective-value { font-size: 11px; }
+      .card { padding: 28px 24px 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark"><span>↗</span></div>
+        <div><div class="brand-name">ÉCHAPPÉE</div><div class="brand-sub">NIVEAU <span id="levelValue">01</span> / 12</div></div>
+      </div>
+      <div class="objective"><div class="objective-label">Difficulté · <span id="difficultyLabel">NORMALE</span></div><div class="objective-value">Sème la <span>police</span></div></div>
+    </header>
+    <div class="status"><i class="status-dot"></i><span id="statusText">UNITÉ EN APPROCHE</span></div>
+    <div class="toast" id="toast">3</div>
+    <div class="bottom">
+      <div class="speedbox">
+        <div class="metric-label">VITESSE</div>
+        <div class="speed"><span class="speed-number" id="speed">000</span><span class="speed-unit">KM/H</span><span class="gear" id="gear">N</span></div>
+      </div>
+      <div class="nitro">
+        <div class="nitro-head"><div class="metric-label">RÉSERVE NITRO</div><div class="nitro-value"><span id="nitroValue">100</span>%</div></div>
+        <div class="bar"><div class="bar-fill" id="nitroFill"></div></div>
+        <div class="nitro-hint">MAINTIENS <span class="key">ESPACE</span> POUR BOOSTER</div>
+      </div>
+      <div class="heat">
+        <div class="metric-label">PRESSION POLICIÈRE</div>
+        <div class="heat-readout" id="heatReadout">POURSUITE ACTIVE</div>
+        <div class="heat-track" id="heatBars"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+    <div class="controls"><span class="key">Z</span><span class="key">Q</span><span class="key">S</span><span class="key">D</span> CONDUIRE <span class="key">ESPACE</span> NITRO <span class="key">R</span> RECOMMENCER</div>
+  </div>
+  <div class="overlay" id="overlay">
+    <section class="card">
+      <div class="eyebrow">Prototype de conduite · 3D</div>
+      <h1 id="cardTitle">PRENDS<br>LA FUITE.</h1>
+      <p id="cardText">Choisis ta difficulté, puis sème la patrouille pour gravir les 12 niveaux. Le circuit cache des bosses, des sauts et des boucles à vrille; les rampes lumineuses accélèrent avant les boucles.</p>
+      <div class="difficulty-picker">
+        <div class="eyebrow">Choisir la difficulté</div>
+        <div class="difficulty-options" role="group" aria-label="Difficulté de la poursuite">
+          <button class="difficulty-option" type="button" data-difficulty="easy" aria-pressed="false">FACILE</button>
+          <button class="difficulty-option active" type="button" data-difficulty="normal" aria-pressed="true">NORMALE</button>
+          <button class="difficulty-option" type="button" data-difficulty="hard" aria-pressed="false">DIFFICILE</button>
+        </div>
+      </div>
+      <button id="startButton">DÉMARRER LA POURSUITE</button>
+      <div class="card-note">ZQSD / FLÈCHES POUR CONDUIRE · ESPACE POUR LA NITRO</div>
+    </section>
+  </div>
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9ab5bd);
+    scene.fog = new THREE.Fog(0x9ab5bd, 72, 205);
+    const camera = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.1, 350);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    document.body.prepend(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xd9f4ff, 0x485a42, 2.0));
+    const sun = new THREE.DirectionalLight(0xfff0d7, 3.2);
+    sun.position.set(-30, 42, -18);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -80; sun.shadow.camera.right = 80;
+    sun.shadow.camera.top = 80; sun.shadow.camera.bottom = -80;
+    sun.shadow.bias = -0.0003;
+    scene.add(sun);
+
+    const mat = (color, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const grassMat = mat(0x687d57);
+    const roadMat = mat(0x31383a, 0.96);
+    const curbRed = mat(0xe65a52);
+    const curbWhite = mat(0xe3e0d1);
+    const lineMat = mat(0xc9d2c5);
+    const treeMats = [mat(0x344c39), mat(0x405b42), mat(0x526847)];
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), grassMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.12;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const rx = 45, rz = 32, roadWidth = 9, trackPower = 0.45;
+    const trackPoint = (t, offset = 0) => {
+      const cos = Math.cos(t), sin = Math.sin(t);
+      return new THREE.Vector3(
+        (rx + offset) * Math.sign(cos) * Math.pow(Math.abs(cos), trackPower),
+        0,
+        (rz + offset) * Math.sign(sin) * Math.pow(Math.abs(sin), trackPower)
+      );
+    };
+    const trackHeading = t => {
+      const tangent = trackPoint(t + 0.001).sub(trackPoint(t - 0.001)).normalize();
+      return Math.atan2(-tangent.x, -tangent.z);
+    };
+    const ribbon = (inner, outer, material, y = 0) => {
+      const positions = [], indices = [];
+      const segments = 256;
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments * Math.PI * 2;
+        const a = trackPoint(t, inner), b = trackPoint(t, outer);
+        positions.push(a.x, y, a.z, b.x, y, b.z);
+        if (i < segments) {
+          const n = i * 2;
+          indices.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      return mesh;
+    };
+    ribbon(-roadWidth / 2, roadWidth / 2, roadMat, 0.015);
+    ribbon(-roadWidth / 2 - 0.75, -roadWidth / 2, curbRed, 0.035);
+    ribbon(roadWidth / 2, roadWidth / 2 + 0.75, curbWhite, 0.035);
+    for (let i = 0; i < 72; i++) {
+      const t = i / 72 * Math.PI * 2;
+      const center = trackPoint(t);
+      const tangent = trackPoint(t + 0.01).sub(trackPoint(t - 0.01)).normalize();
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.035, 0.13), lineMat);
+      dash.position.set(center.x, 0.055, center.z);
+      dash.rotation.y = Math.atan2(tangent.x, tangent.z);
+      dash.receiveShadow = true;
+      scene.add(dash);
+    }
+    const startLine = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, roadWidth), mat(0xe6e5d7));
+    startLine.position.set(rx, 0.06, 0);
+    scene.add(startLine);
+
+    const stuntObstacles = [];
+    const stuntRampMat = new THREE.MeshStandardMaterial({ color: 0x16b8c5, roughness: 0.48, metalness: 0.2, side: THREE.DoubleSide });
+    const stuntStripeMat = mat(0xe9f9e9, 0.5, 0.08);
+    const loopMat = new THREE.MeshStandardMaterial({ color: 0xffae4a, roughness: 0.34, metalness: 0.35, emissive: 0x682600 });
+    const loopAccentMat = new THREE.MeshStandardMaterial({ color: 0x47eaff, roughness: 0.32, metalness: 0.28, emissive: 0x064558 });
+    const bumpMat = mat(0xf0b64a, 0.62, 0.12);
+    const obstacleAt = (group, t) => {
+      const p = trackPoint(t);
+      group.position.set(p.x, 0, p.z);
+      group.rotation.y = trackHeading(t);
+      scene.add(group);
+      return group;
+    };
+    const makeRamp = (t, type = "jump") => {
+      const group = new THREE.Group();
+      const width = roadWidth - 1.3, length = type === "boost" ? 6 : 8, height = type === "boost" ? 0.55 : 1.5;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute([
+        -width / 2, 0.04, length / 2, width / 2, 0.04, length / 2,
+        -width / 2, height, -length / 2, width / 2, height, -length / 2
+      ], 3));
+      geometry.setIndex([0, 2, 1, 1, 2, 3]);
+      geometry.computeVertexNormals();
+      const surface = new THREE.Mesh(geometry, stuntRampMat);
+      surface.castShadow = true; surface.receiveShadow = true;
+      group.add(surface);
+      for (const z of type === "boost" ? [1.5, 0, -1.5] : [1.4, -0.15, -1.7]) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(width, 0.07, 0.2), type === "boost" ? loopAccentMat : stuntStripeMat);
+        stripe.position.set(0, 0.04 + (length / 2 - z) / length * height + 0.045, z);
+        group.add(stripe);
+      }
+      const barrier = new THREE.Mesh(new THREE.BoxGeometry(width, 0.22, length), mat(0x087a86, 0.7));
+      barrier.position.set(0, -0.08, 0);
+      group.add(barrier);
+      obstacleAt(group, t);
+      stuntObstacles.push({ type, angle: t, position: trackPoint(t), triggerRadius: type === "boost" ? 4 : 4.2, triggered: false });
+    };
+    const makeLoop = t => {
+      const group = new THREE.Group();
+      const radius = 4.2;
+      for (const [material, offset] of [[loopMat, 0], [loopAccentMat, Math.PI]]) {
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.3, 12, 88), material);
+        hoop.rotation.y = Math.PI / 2;
+        hoop.rotation.z = offset;
+        hoop.position.y = radius;
+        hoop.castShadow = true;
+        group.add(hoop);
+      }
+      for (const side of [-1, 1]) {
+        const support = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.35, 0.34), mat(0x9ea9a6, 0.5, 0.2));
+        support.position.set(side * (roadWidth / 2 - 0.45), 0.67, 0);
+        support.castShadow = true;
+        group.add(support);
+      }
+      obstacleAt(group, t);
+      stuntObstacles.push({ type: "loop", angle: t, position: trackPoint(t), triggerRadius: 2.5, triggered: false, radius });
+    };
+    const makeBumps = t => {
+      const group = new THREE.Group();
+      for (const z of [-1.25, 0, 1.25]) {
+        const bump = new THREE.Mesh(new THREE.BoxGeometry(roadWidth - 1.2, 0.24, 0.72), bumpMat);
+        bump.position.set(0, 0.12, z);
+        bump.castShadow = true; bump.receiveShadow = true;
+        group.add(bump);
+      }
+      obstacleAt(group, t);
+      stuntObstacles.push({ type: "bump", angle: t, position: trackPoint(t), triggerRadius: 1.8, triggered: false });
+    };
+    makeRamp(0.72);
+    makeRamp(1.75, "boost");
+    makeLoop(1.95);
+    makeBumps(3.12);
+    makeRamp(4.22);
+    makeRamp(5.15, "boost");
+    makeLoop(5.35);
+
+    const barrierMat = mat(0xb9c2bd, 0.56, 0.12);
+    for (const offset of [-roadWidth / 2 - 1.3, roadWidth / 2 + 1.3]) {
+      for (let i = 0; i < 170; i++) {
+        const t = i / 170 * Math.PI * 2;
+        const p = trackPoint(t, offset);
+        const block = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.66, 0.24), i % 2 ? barrierMat : curbRed);
+        block.position.set(p.x, 0.34, p.z);
+        const tangent = trackPoint(t + 0.01).sub(trackPoint(t - 0.01)).normalize();
+        block.rotation.y = Math.atan2(tangent.x, tangent.z);
+        block.castShadow = true;
+        block.receiveShadow = true;
+        scene.add(block);
+      }
+    }
+
+    let seed = 41;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    for (let i = 0; i < 190; i++) {
+      const a = rand() * Math.PI * 2;
+      const radius = 43 + rand() * 37;
+      const x = Math.cos(a) * radius, z = Math.sin(a) * radius * 0.72;
+      if (Math.abs(x / (rx + roadWidth + 2)) ** (2 / trackPower) + Math.abs(z / (rz + roadWidth + 2)) ** (2 / trackPower) < 1.12) continue;
+      const h = 2.5 + rand() * 4.5;
+      const tree = new THREE.Mesh(new THREE.ConeGeometry(1.15 + rand(), h, 7), treeMats[Math.floor(rand() * treeMats.length)]);
+      tree.position.set(x, h / 2 - 0.1, z);
+      tree.castShadow = true;
+      scene.add(tree);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 0.9, 7), mat(0x554431));
+      trunk.position.set(x, 0.35, z);
+      scene.add(trunk);
+    }
+
+    function makeCar(color, isPolice = false) {
+      const root = new THREE.Group();
+      const bodyMaterial = new THREE.MeshStandardMaterial({ color, roughness: 0.31, metalness: 0.34 });
+      const dark = mat(0x172125, 0.35, 0.15);
+      const glass = new THREE.MeshStandardMaterial({ color: 0x152a32, roughness: 0.2, metalness: 0.25 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.57, 3.6), bodyMaterial);
+      body.position.y = 0.65; body.castShadow = true; root.add(body);
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.24, 1.0), bodyMaterial);
+      hood.position.set(0, 0.94, -1.08); hood.castShadow = true; root.add(hood);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.66, 1.65), glass);
+      cabin.position.set(0, 1.13, 0.24); cabin.castShadow = true; root.add(cabin);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.12, 1.18), bodyMaterial);
+      roof.position.set(0, 1.5, 0.28); root.add(roof);
+      for (const side of [-1, 1]) {
+        for (const z of [-1.12, 1.15]) {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.25, 16), dark);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(side * 0.94, 0.43, z);
+          wheel.castShadow = true;
+          root.add(wheel);
+        }
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), mat(isPolice ? 0xefffff : 0xe7fff1, 0.2, 0.1));
+        lamp.position.set(side * 0.57, 0.78, -1.84); root.add(lamp);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.08), mat(0xff3037, 0.26));
+        tail.position.set(side * 0.55, 0.79, 1.84); root.add(tail);
+      }
+      if (isPolice) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.24), dark);
+        bar.position.set(0, 1.61, 0.23); root.add(bar);
+        const red = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.13, 0.2), mat(0xff203a, 0.2));
+        red.position.set(-0.22, 1.7, 0.23); root.add(red);
+        const blue = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.13, 0.2), mat(0x268bff, 0.2));
+        blue.position.set(0.22, 1.7, 0.23); root.add(blue);
+        const lampR = new THREE.PointLight(0xff244d, 1.4, 8);
+        lampR.position.set(-0.25, 1.8, 0.23); root.add(lampR);
+        const lampB = new THREE.PointLight(0x308bff, 1.4, 8);
+        lampB.position.set(0.25, 1.8, 0.23); root.add(lampB);
+      }
+      root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      scene.add(root);
+      return root;
+    }
+
+    const player = makeCar(0x1dc9dd);
+    const police = makeCar(0xe9ece8, true);
+    const exhaust = new THREE.PointLight(0x32dfff, 0, 5);
+    exhaust.position.set(0, 0.6, 2.1);
+    player.add(exhaust);
+    let pos = new THREE.Vector3(rx, 0, 0);
+    let heading = Math.PI;
+    let speed = 0, nitro = 100, chaseDistance = 11;
+    let airHeight = 0, verticalSpeed = 0, loopProgress = null, loopDuration = 0, activeLoop = null;
+    let running = false, ended = false, escaped = 0, level = 1, difficulty = "normal";
+    const difficultySettings = {
+      easy: { policeSpeed: 0.78, startAngle: -1.4, escapeSeconds: 8, label: "FACILE" },
+      normal: { policeSpeed: 1, startAngle: -1.05, escapeSeconds: 12, label: "NORMALE" },
+      hard: { policeSpeed: 1.28, startAngle: -0.72, escapeSeconds: 16, label: "DIFFICILE" }
+    };
+    const keys = new Set();
+    const overlay = document.getElementById("overlay");
+    const startButton = document.getElementById("startButton");
+    const cardTitle = document.getElementById("cardTitle");
+    const cardText = document.getElementById("cardText");
+    const toast = document.getElementById("toast");
+    const nitroFill = document.getElementById("nitroFill");
+    const heatBars = [...document.querySelectorAll("#heatBars i")];
+    const difficultyButtons = [...document.querySelectorAll(".difficulty-option")];
+    const clock = new THREE.Clock();
+
+    difficultyButtons.forEach(button => button.addEventListener("click", () => {
+      difficulty = button.dataset.difficulty;
+      difficultyButtons.forEach(option => {
+        const selected = option === button;
+        option.classList.toggle("active", selected);
+        option.setAttribute("aria-pressed", String(selected));
+      });
+      document.getElementById("difficultyLabel").textContent = difficultySettings[difficulty].label;
+    }));
+
+    function reset() {
+      pos.set(rx, 0, 0); heading = Math.PI; speed = 0; nitro = 100; chaseDistance = 11; escaped = 0; ended = false;
+      level = 1;
+      document.getElementById("levelValue").textContent = "01";
+      airHeight = 0; verticalSpeed = 0; loopProgress = null; loopDuration = 0; activeLoop = null;
+      stuntObstacles.forEach(obstacle => { obstacle.triggered = false; });
+      police.position.copy(trackPoint(difficultySettings[difficulty].startAngle));
+      police.rotation.y = heading + 0.35;
+      player.position.copy(pos); player.rotation.y = heading;
+      camera.position.set(pos.x + Math.sin(heading) * 11, 7.5, pos.z + Math.cos(heading) * 11);
+      camera.lookAt(pos.x - Math.sin(heading) * 8, 0.5, pos.z - Math.cos(heading) * 8);
+      document.getElementById("statusText").textContent = "UNITÉ EN APPROCHE";
+      cardTitle.innerHTML = "PRENDS<br>LA FUITE.";
+      cardText.textContent = "Choisis ta difficulté, puis sème la patrouille pour gravir les 12 niveaux. Le circuit cache des bosses, des sauts et des boucles à vrille; les rampes lumineuses accélèrent avant les boucles.";
+      startButton.textContent = "DÉMARRER LA POURSUITE";
+      overlay.classList.remove("hidden");
+      running = false;
+    }
+    function start() {
+      if (ended) reset();
+      overlay.classList.add("hidden");
+      running = true;
+      toast.textContent = "GO !";
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 750);
+    }
+    startButton.addEventListener("click", start);
+    addEventListener("keydown", e => {
+      const key = e.key.toLowerCase();
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) e.preventDefault();
+      keys.add(key);
+      if (key === "r") reset();
+      if (key === "enter" && !running) start();
+    });
+    addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+    addEventListener("blur", () => keys.clear());
+
+    function endGame(won) {
+      running = false; ended = true; speed = 0;
+      document.getElementById("statusText").textContent = won ? "POLICE SEMÉE" : "INTERCEPTION";
+      cardTitle.innerHTML = won ? "BIEN<br>JOUÉ." : "FIN DE<br>COURSE.";
+      cardText.textContent = won
+        ? "Tu as semé la patrouille et atteint le niveau 12. Le circuit est à toi."
+        : "La patrouille t'a rattrapé. Garde ta vitesse, coupe les virages et réserve la nitro aux moments décisifs.";
+      startButton.textContent = "RECOMMENCER";
+      setTimeout(() => overlay.classList.remove("hidden"), 700);
+    }
+
+    let toastTimer;
+    function showStuntMessage(message) {
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 900);
+    }
+
+    function distanceToSegment(point, start, end) {
+      const dx = end.x - start.x, dz = end.z - start.z;
+      const lengthSquared = dx * dx + dz * dz;
+      const t = lengthSquared === 0 ? 0 : THREE.MathUtils.clamp(((point.x - start.x) * dx + (point.z - start.z) * dz) / lengthSquared, 0, 1);
+      return Math.hypot(point.x - (start.x + dx * t), point.z - (start.z + dz * t));
+    }
+
+    function update(dt) {
+      const forward = keys.has("z") || keys.has("arrowup") || keys.has("w");
+      const reverse = keys.has("s") || keys.has("arrowdown");
+      const left = keys.has("q") || keys.has("arrowleft") || keys.has("a");
+      const right = keys.has("d") || keys.has("arrowright");
+      const boost = (keys.has(" ") || keys.has("shift")) && nitro > 0 && speed > 2;
+      if (forward) speed += 15 * dt;
+      if (reverse) speed -= 20 * dt;
+      speed *= Math.pow(0.989, dt * 60);
+      speed = THREE.MathUtils.clamp(speed, -7, boost ? 35 : 25);
+      const steer = (right ? 1 : 0) - (left ? 1 : 0);
+      heading -= steer * dt * (0.75 + Math.min(Math.abs(speed) / 17, 1.4)) * (speed < 0 ? -1 : 1);
+      const actualSpeed = speed * (boost ? 1.46 : 1);
+      const trackRadius = (Math.abs(pos.x / rx) ** (2 / trackPower) + Math.abs(pos.z / rz) ** (2 / trackPower)) ** (trackPower / 2);
+      const previousPos = pos.clone();
+      if (loopProgress === null) {
+        pos.x -= Math.sin(heading) * actualSpeed * dt;
+        pos.z -= Math.cos(heading) * actualSpeed * dt;
+      } else {
+        loopProgress = Math.min(1, loopProgress + dt / loopDuration);
+        if (loopProgress >= 1) {
+          loopProgress = null;
+          activeLoop = null;
+          airHeight = 0;
+        }
+      }
+      if (loopProgress === null) {
+        const obstacle = stuntObstacles.find(item => !item.triggered && distanceToSegment(item.position, previousPos, pos) <= item.triggerRadius);
+        if (obstacle) {
+          obstacle.triggered = true;
+          if (obstacle.type === "jump") {
+            if (Math.abs(speed) > 9) {
+              verticalSpeed = 10.5;
+              showStuntMessage("SAUT !");
+            } else {
+              speed *= 0.82;
+              showStuntMessage("RAMPE · ACCÉLÈRE !");
+            }
+          } else if (obstacle.type === "boost") {
+            speed = Math.max(speed, 25);
+            showStuntMessage("RAMPE D'ACCÉLÉRATION !");
+          } else if (obstacle.type === "bump") {
+            speed *= 0.84;
+            if (airHeight < 0.1) verticalSpeed = 3.8;
+            showStuntMessage("BOSSES !");
+          } else if (Math.abs(speed) > 14) {
+            activeLoop = obstacle;
+            loopProgress = 0;
+            loopDuration = Math.PI * 2 * obstacle.radius / Math.max(12, Math.abs(actualSpeed));
+            airHeight = 0;
+            verticalSpeed = 0;
+            showStuntMessage("VRILLE !");
+          } else {
+            speed *= 0.78;
+            showStuntMessage("VRILLE · ACCÉLÈRE !");
+          }
+        }
+      }
+      if (loopProgress === null && airHeight > 0) {
+        verticalSpeed -= 20 * dt;
+        airHeight = Math.max(0, airHeight + verticalSpeed * dt);
+        if (airHeight === 0) verticalSpeed = 0;
+      }
+      if (boost) nitro = Math.max(0, nitro - 31 * dt);
+      else nitro = Math.min(100, nitro + 8.5 * dt);
+      exhaust.intensity = boost ? 2.8 : 0;
+      exhaust.color.set(boost ? 0x38ddff : 0x2084aa);
+
+      const loopAngle = loopProgress === null ? 0 : loopProgress * Math.PI * 2;
+      const loopOffset = activeLoop ? -activeLoop.radius * Math.sin(loopAngle) : 0;
+      const stuntHeight = activeLoop ? activeLoop.radius * (1 - Math.cos(loopAngle)) : airHeight;
+      const stuntX = pos.x + Math.sin(heading) * loopOffset;
+      const stuntZ = pos.z + Math.cos(heading) * loopOffset;
+      const dx = stuntX - police.position.x, dz = stuntZ - police.position.z;
+      const distance = Math.hypot(dx, dz);
+      const desiredHeading = Math.atan2(-dx, -dz);
+      let angleDelta = (desiredHeading - police.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+      police.rotation.y += THREE.MathUtils.clamp(angleDelta, -dt * 1.7, dt * 1.7);
+      const levelSpeedScale = 1 + (level - 1) * 0.045;
+      const policeSpeed = (distance > 14 ? 15.3 : distance > 8 ? 12.2 : 9.2) * difficultySettings[difficulty].policeSpeed * levelSpeedScale;
+      police.position.x -= Math.sin(police.rotation.y) * policeSpeed * dt;
+      police.position.z -= Math.cos(police.rotation.y) * policeSpeed * dt;
+      chaseDistance = distance;
+
+      const offRoad = Math.abs(trackRadius - 1) > roadWidth / (Math.min(rx, rz) * 2);
+      if (offRoad) speed *= Math.pow(0.95, dt * 60);
+      if (distance > 25) escaped += dt; else escaped = Math.max(0, escaped - dt * 0.6);
+      if (distance < 3.0) {
+        endGame(false);
+      } else if (escaped >= difficultySettings[difficulty].escapeSeconds) {
+        if (level === 12) {
+          endGame(true);
+        } else {
+          level += 1;
+          escaped = 0;
+          document.getElementById("levelValue").textContent = String(level).padStart(2, "0");
+          showStuntMessage(`NIVEAU ${String(level).padStart(2, "0")} !`);
+        }
+      }
+
+      player.position.set(stuntX, stuntHeight, stuntZ);
+      player.rotation.y = heading;
+      player.rotation.x = loopAngle;
+      const target = new THREE.Vector3(player.position.x + Math.sin(heading) * 11, 7.5 + stuntHeight, player.position.z + Math.cos(heading) * 11);
+      camera.position.lerp(target, 1 - Math.pow(0.001, dt));
+      const look = new THREE.Vector3(player.position.x - Math.sin(heading) * 8, 0.5 + stuntHeight, player.position.z - Math.cos(heading) * 8);
+      camera.lookAt(look);
+
+      const kmh = Math.round(Math.abs(speed) * 8);
+      document.getElementById("speed").textContent = String(kmh).padStart(3, "0");
+      document.getElementById("gear").textContent = speed < -0.5 ? "R" : kmh < 8 ? "N" : String(Math.min(5, Math.floor(kmh / 42) + 1));
+      document.getElementById("nitroValue").textContent = String(Math.round(nitro));
+      nitroFill.style.width = `${nitro}%`;
+      nitroFill.classList.toggle("alert", nitro < 22);
+      const heat = THREE.MathUtils.clamp(Math.ceil((27 - distance) / 5), 1, 5);
+      heatBars.forEach((bar, i) => bar.classList.toggle("on", i < heat));
+      document.getElementById("heatReadout").textContent = distance < 7 ? "DANGER IMMÉDIAT" : distance < 14 ? "PATROUILLE PROCHE" : "POURSUITE ACTIVE";
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.04);
+      if (running) update(dt);
+      else {
+        const target = new THREE.Vector3(pos.x + Math.sin(heading) * 11, 7.5, pos.z + Math.cos(heading) * 11);
+        camera.position.lerp(target, 0.025);
+        camera.lookAt(pos.x - Math.sin(heading) * 8, 0.5, pos.z - Math.cos(heading) * 8);
+      }
+      renderer.render(scene, camera);
+    }
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+    });
+    reset();
+    animate();
+  </script>
+</body>
+</html>
