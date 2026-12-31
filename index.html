@@ -169,13 +169,14 @@
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const rx = 45, rz = 32, roadWidth = 9, trackPower = 0.45;
+    const rx = 45, rz = 32, roadWidth = 9, trackPower = 0.66;
     const trackPoint = (t, offset = 0) => {
       const cos = Math.cos(t), sin = Math.sin(t);
+      const bends = 1 + 0.12 * Math.cos(4 * t);
       return new THREE.Vector3(
-        (rx + offset) * Math.sign(cos) * Math.pow(Math.abs(cos), trackPower),
+        (rx + offset) * bends * Math.sign(cos) * Math.pow(Math.abs(cos), trackPower),
         0,
-        (rz + offset) * Math.sign(sin) * Math.pow(Math.abs(sin), trackPower)
+        (rz + offset) * bends * Math.sign(sin) * Math.pow(Math.abs(sin), trackPower)
       );
     };
     const trackHeading = t => {
@@ -493,7 +494,9 @@
       const steer = (right ? 1 : 0) - (left ? 1 : 0);
       heading -= steer * dt * (0.75 + Math.min(Math.abs(speed) / 17, 1.4)) * (speed < 0 ? -1 : 1);
       const actualSpeed = speed * (boost ? 1.46 : 1);
-      const trackRadius = (Math.abs(pos.x / rx) ** (2 / trackPower) + Math.abs(pos.z / rz) ** (2 / trackPower)) ** (trackPower / 2);
+      const trackAngle = Math.atan2(pos.z / rz, pos.x / rx);
+      const bendScale = 1 + 0.12 * Math.cos(4 * trackAngle);
+      const trackRadius = (Math.abs(pos.x / (rx * bendScale)) ** (2 / trackPower) + Math.abs(pos.z / (rz * bendScale)) ** (2 / trackPower)) ** (trackPower / 2);
       const previousPos = pos.clone();
       pos.x -= Math.sin(heading) * actualSpeed * dt;
       pos.z -= Math.cos(heading) * actualSpeed * dt;
